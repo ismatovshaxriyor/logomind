@@ -1,0 +1,60 @@
+"""Identity: replaces the Supabase auth.users + public.profiles split with a
+single model. See docs/backend-map.md "Identity"."""
+
+import uuid
+
+from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from .managers import UserManager
+
+
+class Role(models.TextChoices):
+    PARENT = "parent", "Ota-ona"
+    LOGOPED = "logoped", "Logoped"
+    CENTER = "center", "Markaz"
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    """Email OR phone identifies an account — never neither.
+
+    Parents sign in by phone OTP and frequently have no email. Logoped/center
+    accounts sign in by email + password. `role` replaces `profiles.role`;
+    there is no separate profile row or creation trigger to keep in sync.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True, null=True, blank=True)
+    phone = models.CharField(max_length=32, unique=True, null=True, blank=True)
+    full_name = models.CharField(max_length=150, blank=True)
+    role = models.CharField(max_length=10, choices=Role.choices)
+
+    is_active = models.BooleanField(default=True)
+    is_staff = models.BooleanField(default=False)
+    date_joined = models.DateTimeField(default=timezone.now)
+
+    objects = UserManager()
+
+    # Only relevant for createsuperuser (always a staff account with email);
+    # OTP/email login are handled by dedicated serializers, not Django's
+    # username/password auth flow.
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = []
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(email__isnull=False) | Q(phone__isnull=False),
+                name="accounts_user_has_email_or_phone",
+            )
+        ]
+        ordering = ("-date_joined",)
+
+    def __str__(self):
+        return self.full_name or self.email or self.phone or str(self.id)
+
+    @property
+    def is_parent(self):
+        return self.role == Role.PARENT
