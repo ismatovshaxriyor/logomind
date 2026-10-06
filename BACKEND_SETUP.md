@@ -87,6 +87,29 @@ See `.env.example` for the full list with defaults. Notable ones:
 | `INVITE_TTL_MINUTES` | How long a `child_access` invite code stays redeemable. |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | Token lifetimes. |
 
+## Deploy (Heroku)
+
+Production runs on Heroku app `logomind-api` (region `eu`) with the Python
+buildpack — not the Dockerfile. `Procfile` runs migrations in the release
+phase and serves HTTP + WebSocket via uvicorn; static files are collected at
+build time and served by whitenoise.
+
+| Piece | Heroku |
+|---|---|
+| Postgres | `heroku-postgresql:essential-0` → `DATABASE_URL` |
+| Redis (cache, OTP, throttling, channels) | `heroku-redis:mini` → `REDIS_URL` (TLS, self-signed cert, one shared DB) |
+| Celery | no worker dyno — `CELERY_TASK_ALWAYS_EAGER=true` runs tasks inline. Scale `worker` to 1 and unset that var once a real SMS backend needs it. |
+
+`config/settings/prod.py` switches to `DATABASE_URL` / `REDIS_URL` when they
+are present. Config vars to set: `DJANGO_SETTINGS_MODULE=config.settings.prod`,
+`SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CELERY_TASK_ALWAYS_EAGER`.
+
+```bash
+git push heroku main
+heroku run python manage.py createsuperuser -a logomind-api
+heroku logs --tail -a logomind-api
+```
+
 ## Project layout
 
 ```
