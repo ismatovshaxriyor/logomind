@@ -1,18 +1,21 @@
-"""Sign-in — see docs/contract/backend-map.md "What is not built #1".
+"""Sign-in — see docs/contract/accounts.md.
 
 Nothing about this backend is required for the app to function; these
 endpoints exist purely to let the sync path (device -> server) authenticate.
+
+Privacy: no view here logs the phone number, the OTP, or the request body.
 """
 
 import contextlib
-import hashlib
+import logging
 import secrets
 
 from django.conf import settings
-from django.core.cache import cache
-from drf_spectacular.utils import extend_schema
+from django.db import transaction
+from django.utils import timezone
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.generics import RetrieveUpdateAPIView
+from rest_framework.generics import RetrieveUpdateDestroyAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,6 +23,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView as _TokenRefreshView
 
+from apps.common.hashing import constant_time_equal, keyed_hash
 from apps.common.throttles import (
     LoginRateThrottle,
     OtpRequestRateThrottle,
@@ -27,7 +31,8 @@ from apps.common.throttles import (
     RegisterRateThrottle,
 )
 
-from .models import Role, User
+from . import review
+from .models import OtpCode, Role, User
 from .serializers import (
     LoginSerializer,
     MeSerializer,
@@ -35,13 +40,16 @@ from .serializers import (
     OtpVerifySerializer,
     RegisterSerializer,
 )
-from .sms import get_backend
+from .services import delete_account
+from .sms import SmsDeliveryError, send_otp
 
-OTP_CACHE_KEY = "otp:{phone}"
+logger = logging.getLogger(__name__)
 
 
-def _hash_code(code: str) -> str:
-    return hashlib.sha256(code.encode()).hexdigest()
+def _otp_hash(phone: str, code: str) -> str:
+    # The phone is part of the keyed input: a code is only valid for the
+    # number it was issued to.
+    return keyed_hash("otp", f"{phone}:{code}")
 
 
 def _tokens_for(user: User) -> dict:
@@ -87,21 +95,30 @@ class LoginView(APIView):
 )
 class LogoutView(APIView):
     """Blacklists the given refresh token. Stops sync — it does not touch a
-    single local row on the device (see docs/contract/backend-map.md, done-when #1)."""
+    single local row on the device (see docs/contract/backend-map.md)."""
 
     def post(self, request):
         refresh = request.data.get("refresh")
         if not refresh:
-            return Response({"refresh": ["Majburiy."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"refresh": ["Bu maydon majburiy."]}, status=status.HTTP_400_BAD_REQUEST
+            )
         with contextlib.suppress(TokenError):
             RefreshToken(refresh).blacklist()
         return Response(status=status.HTTP_205_RESET_CONTENT)
 
 
-@extend_schema(tags=["Auth"])
+@extend_schema(
+    tags=["Auth"],
+    responses={
+        200: OpenApiResponse(description='`{"detail": "Kod yuborildi."}`'),
+        503: OpenApiResponse(description="SMS provayderi xabarni yetkaza olmadi."),
+    },
+)
 class OtpRequestView(APIView):
     """Request a phone OTP. Always 200 — never reveals whether the phone
-    already has an account."""
+    already has an account. The only other outcome is 503, when the SMS
+    provider itself is down (independent of the phone)."""
 
     permission_classes = [AllowAny]
     throttle_classes = [OtpRequestRateThrottle]
@@ -112,13 +129,27 @@ class OtpRequestView(APIView):
         serializer.is_valid(raise_exception=True)
         phone = serializer.validated_data["phone"]
 
+        if review.is_review_phone(phone):
+            # B11: reviewers' number — nothing is sent, nothing is stored.
+            return Response({"detail": "Kod yuborildi."})
+
         code = f"{secrets.randbelow(1_000_000):06d}"
-        cache.set(
-            OTP_CACHE_KEY.format(phone=phone),
-            {"hash": _hash_code(code), "attempts": 0},
-            timeout=settings.OTP_TTL_SECONDS,
+        OtpCode.objects.update_or_create(
+            phone=phone,
+            defaults={
+                "code_hash": _otp_hash(phone, code),
+                "attempts": 0,
+                "expires_at": timezone.now() + timezone.timedelta(seconds=settings.OTP_TTL_SECONDS),
+            },
         )
-        get_backend().send(phone, code)
+        try:
+            send_otp(phone, code)
+        except SmsDeliveryError:
+            OtpCode.objects.filter(phone=phone).delete()
+            return Response(
+                {"detail": "SMS yuborib bo'lmadi. Birozdan keyin qayta urinib ko'ring."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return Response({"detail": "Kod yuborildi."})
 
 
@@ -131,6 +162,27 @@ class OtpVerifyView(APIView):
     throttle_classes = [OtpVerifyRateThrottle]
     serializer_class = OtpVerifySerializer
 
+    ERROR = {"code": ["Kod noto'g'ri yoki muddati o'tgan."]}
+
+    def _code_is_valid(self, phone: str, code: str) -> bool:
+        if review.is_review_phone(phone):
+            return review.code_matches(code)
+
+        with transaction.atomic():
+            otp = OtpCode.objects.select_for_update().filter(phone=phone).first()
+            if (
+                otp is None
+                or otp.expires_at <= timezone.now()
+                or otp.attempts >= settings.OTP_MAX_ATTEMPTS
+            ):
+                return False
+            if not constant_time_equal(otp.code_hash, _otp_hash(phone, code)):
+                otp.attempts += 1
+                otp.save(update_fields=["attempts"])
+                return False
+            otp.delete()  # a code is single-use
+            return True
+
     def post(self, request):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -138,23 +190,14 @@ class OtpVerifyView(APIView):
         code = serializer.validated_data["code"]
         full_name = serializer.validated_data.get("full_name", "")
 
-        key = OTP_CACHE_KEY.format(phone=phone)
-        cached = cache.get(key)
-        error = {"code": ["Kod noto'g'ri yoki muddati o'tgan."]}
-
-        if not cached or cached["attempts"] >= settings.OTP_MAX_ATTEMPTS:
-            return Response(error, status=status.HTTP_400_BAD_REQUEST)
-
-        if cached["hash"] != _hash_code(code):
-            cached["attempts"] += 1
-            cache.set(key, cached, timeout=settings.OTP_TTL_SECONDS)
-            return Response(error, status=status.HTTP_400_BAD_REQUEST)
-
-        cache.delete(key)
+        if not self._code_is_valid(phone, code):
+            return Response(self.ERROR, status=status.HTTP_400_BAD_REQUEST)
 
         user, _created = User.objects.get_or_create(
             phone=phone, defaults={"role": Role.PARENT, "full_name": full_name}
         )
+        if not user.is_active:
+            return Response({"detail": "Hisobingiz bloklangan."}, status=status.HTTP_403_FORBIDDEN)
         if full_name and not user.full_name:
             user.full_name = full_name
             user.save(update_fields=["full_name"])
@@ -163,14 +206,22 @@ class OtpVerifyView(APIView):
 
 
 @extend_schema(tags=["Auth"])
-class MeView(RetrieveUpdateAPIView):
-    """Replaces reading `profiles` directly. Only full_name is writable —
-    role/email/phone are identity, not settings."""
+class MeView(RetrieveUpdateDestroyAPIView):
+    """``GET``/``PATCH``: replaces reading `profiles` directly (only
+    full_name is writable — role/email/phone are identity, not settings).
+
+    ``DELETE`` (B10): permanently deletes the account and all its data —
+    required by the App Store / Google Play. ``204``, no body."""
 
     serializer_class = MeSerializer
 
     def get_object(self):
         return self.request.user
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, *args, **kwargs):
+        delete_account(request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @extend_schema(tags=["Auth"])

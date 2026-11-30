@@ -1,15 +1,3 @@
-from django.contrib import admin
-
-from .models import Assignment, SessionNote
-
-
-@admin.register(Assignment)
-class AssignmentAdmin(admin.ModelAdmin):
-    list_display = ("id", "child", "exercise_slug", "assigned_by", "due_at", "completed_at")
-    search_fields = ("child__full_name", "exercise_slug")
-
-
-@admin.register(SessionNote)
-class SessionNoteAdmin(admin.ModelAdmin):
-    list_display = ("id", "child", "author", "session", "created_at")
-    search_fields = ("child__full_name", "body")
+# Intentionally empty: nothing in this app is registered in the Django admin.
+# Operators must not be able to browse children's data — see
+# apps/accounts/admin.py. A test enforces the admin registry.

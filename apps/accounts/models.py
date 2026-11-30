@@ -58,3 +58,24 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def is_parent(self):
         return self.role == Role.PARENT
+
+
+class OtpCode(models.Model):
+    """The pending phone OTP — at most one per phone.
+
+    Only a keyed hash of the code is stored (apps.common.hashing). Rows are
+    deleted on successful verify and by ``manage.py purge_expired`` once they
+    expire. Lives in Postgres rather than a cache so that "expired" is an
+    auditable, purgeable fact and survives a cache flush.
+    """
+
+    phone = models.CharField(max_length=32, unique=True)
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        from apps.common.privacy import mask_phone
+
+        return f"otp:{mask_phone(self.phone)}"

@@ -18,3 +18,11 @@ def normalize_phone(value: str) -> str:
             "Telefon raqami xalqaro formatda bo'lishi kerak, masalan: +998901234567."
         )
     return value
+
+
+def normalize_phone_or_none(value: str) -> str | None:
+    """Like :func:`normalize_phone` but for trusted config values."""
+    try:
+        return normalize_phone(value)
+    except serializers.ValidationError:
+        return None

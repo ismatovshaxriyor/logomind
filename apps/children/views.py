@@ -1,7 +1,6 @@
 """children, child_diagnoses (push), child_access (invite/redeem/revoke) —
 see docs/contract/backend-map.md "What is not built #2"."""
 
-import hashlib
 import secrets
 
 from django.db import transaction
@@ -14,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.hashing import keyed_hash
 from apps.common.sync import process_push_rows
 from apps.common.throttles import InviteRedeemRateThrottle
 
@@ -30,7 +30,9 @@ from .serializers import (
 
 
 def _hash_code(code: str) -> str:
-    return hashlib.sha256(code.encode()).hexdigest()
+    # Keyed (HMAC) — an 8-hex-char code is trivially brute-forced from a
+    # plain hash; see apps.common.hashing.
+    return keyed_hash("invite", code)
 
 
 @extend_schema(tags=["Children"], request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -115,7 +117,7 @@ class InviteRedeemView(APIView):
     def post(self, request):
         serializer = InviteRedeemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        code_hash = _hash_code(serializer.validated_data["code"])
+        code_hash = _hash_code(serializer.validated_data["code"].strip().upper())
 
         error = Response(
             {"code": ["Kod noto'g'ri, muddati o'tgan yoki allaqachon ishlatilgan."]}, status=400
