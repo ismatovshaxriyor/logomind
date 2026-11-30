@@ -119,17 +119,23 @@ class InviteRedeemView(APIView):
         serializer.is_valid(raise_exception=True)
         code_hash = _hash_code(serializer.validated_data["code"].strip().upper())
 
-        error = Response(
-            {"code": ["Kod noto'g'ri, muddati o'tgan yoki allaqachon ishlatilgan."]}, status=400
-        )
-
-        invite = ChildInvite.objects.select_related("child").filter(code_hash=code_hash).first()
-        if invite is None or invite.is_redeemed or invite.is_expired:
-            return error
-        if invite.child.owner_id == request.user.id:
-            return Response({"code": ["O'z bolangizga ruxsat so'ray olmaysiz."]}, status=400)
-
         with transaction.atomic():
+            # Lock the invite row: two simultaneous redeems of one code must
+            # not both succeed.
+            invite = (
+                ChildInvite.objects.select_for_update(of=("self",))
+                .select_related("child")
+                .filter(code_hash=code_hash)
+                .first()
+            )
+            if invite is None or invite.is_redeemed or invite.is_expired:
+                return Response(
+                    {"code": ["Kod noto'g'ri, muddati o'tgan yoki allaqachon ishlatilgan."]},
+                    status=400,
+                )
+            if invite.child.owner_id == request.user.id:
+                return Response({"code": ["O'z bolangizga ruxsat so'ray olmaysiz."]}, status=400)
+
             ChildAccess.objects.update_or_create(
                 child=invite.child,
                 grantee=request.user,

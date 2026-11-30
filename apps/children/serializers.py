@@ -2,7 +2,6 @@ from rest_framework import serializers
 
 from apps.common.sync import PushSerializer
 
-from .access import can_write_child
 from .models import Child, ChildAccess, ChildDiagnosis
 
 
@@ -11,19 +10,20 @@ class ChildPushSerializer(PushSerializer):
     owner. A child that already exists may only be updated by someone
     writable_by() allows — owner, or a grantee with can_edit."""
 
+    scope_fields = ("owner_id",)
+
     full_name = serializers.CharField(max_length=150)
     birth_date = serializers.DateField(required=False, allow_null=True)
     starting_level = serializers.IntegerField(min_value=1, max_value=4)
 
     def validate(self, attrs):
         request = self.context["request"]
-        existing = Child.objects.filter(pk=attrs["id"]).first()
+        existing = self.existing_scope(attrs["id"])
         if existing is None:
             attrs["_owner_id"] = request.user.id
         else:
-            if not can_write_child(request.user, existing.id):
-                raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
-            attrs["_owner_id"] = existing.owner_id
+            self.require_write(attrs["id"])
+            (attrs["_owner_id"],) = existing
         return attrs
 
     def build_instance(self, validated_data):
@@ -37,14 +37,15 @@ class ChildPushSerializer(PushSerializer):
 
 
 class ChildDiagnosisPushSerializer(PushSerializer):
+    scope_fields = ("child_id",)
+
     child_id = serializers.UUIDField()
     code = serializers.CharField(max_length=100)
     label = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
     def validate(self, attrs):
-        request = self.context["request"]
-        if not can_write_child(request.user, attrs["child_id"]):
-            raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
+        self.require_write(attrs["child_id"])
+        self.reject_foreign_id(attrs["id"], attrs["child_id"])
         return attrs
 
     def build_instance(self, validated_data):
