@@ -141,7 +141,11 @@ AUTH_PASSWORD_VALIDATORS = [
 # Django ships an Uzbek catalogue; DRF does not, so DRF's own messages are
 # translated in apps.common.errors.
 LANGUAGE_CODE = "uz"
-TIME_ZONE = "Asia/Tashkent"
+# The wire format is UTC ("...Z", as in docs/contract); DRF renders datetimes
+# in TIME_ZONE. Calendar-day logic (B1 ?from=/?to=, days_practised) uses
+# LOCAL_TIME_ZONE — the families' day, not UTC's.
+TIME_ZONE = "UTC"
+LOCAL_TIME_ZONE = "Asia/Tashkent"
 USE_I18N = True
 USE_TZ = True
 
@@ -212,6 +216,10 @@ SPECTACULAR_SETTINGS = {
         {
             "name": "Progress sync",
             "description": "Sessiya/javob/mukofot/baholash push (faqat yozish, device -> server).",
+        },
+        {
+            "name": "Progress read",
+            "description": "Logoped/ota-ona uchun bolaning natijalarini o'qish (sessiyalar, mukofotlar, baholash, summary).",
         },
         {
             "name": "Clinical",
