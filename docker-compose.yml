@@ -28,6 +28,9 @@ services:
     environment:
       RUN_MIGRATIONS: "true"
       POSTGRES_HOST: db
+      PACKS_DIR: /app/packs
+    volumes:
+      - ./packs:/app/packs:ro   # media archives (B2) — `publish_media` only reads them
     depends_on:
       db:
         condition: service_healthy
@@ -48,6 +51,7 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./packs:/srv/packs:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

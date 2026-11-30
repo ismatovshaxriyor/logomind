@@ -40,13 +40,12 @@ class TestPublicReads:
         resp = api_client.get(PACK_URL)
         assert resp.status_code == 200
         assert set(resp.json()) == {
-            "id",
-            "version",
-            "channel",
-            "checksum",
-            "published_at",
-            "is_current",
-        }
+            "id", "version", "channel", "checksum", "published_at", "is_current",
+            "media_url", "download_url", "size_bytes",
+            "audio_url_uz", "audio_url_ru", "audio_url_en",
+            "audio_size_bytes_uz", "audio_size_bytes_ru", "audio_size_bytes_en",
+            "audio_checksum_uz", "audio_checksum_ru", "audio_checksum_en",
+        }  # fmt: skip
         assert resp.json()["id"] == str(pack.id)
 
     def test_exercises_without_auth(self, api_client, pack):

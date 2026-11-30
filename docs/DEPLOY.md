@@ -97,7 +97,27 @@ Zaxira nusxasini boshqa mashinaga ko'chirish — alohida qaror (yangi uchinchi
 tomon bo'lmasligi uchun avval so'rang). **Tiklashni kamida bir marta
 sinab ko'ring** — sinalmagan zaxira zaxira emas.
 
-## 5. Yangilash
+## 5. Media arxivlari (B2)
+
+Rasm va audio arxivlari oddiy statik fayllar: Django ularni bermaydi ham,
+qabul ham qilmaydi. Caddy `/packs/*` ni `./packs` papkasidan beradi
+(`Range` qo'llab-quvvatlanadi — yuklash davom ettiriladi).
+
+`.env` da: `PACKS_BASE_URL=https://api.example.uz/packs`
+
+```bash
+# serverga (scp/rsync) — Django'dan tashqarida:
+#   packs/stable/5/media.zip  audio-uz.zip  audio-ru.zip  audio-en.zip
+docker compose exec web python manage.py import_content pack.json --set-current   # paket (bir marta)
+docker compose exec web python manage.py publish_media 5                          # hajm + sha256 yoziladi
+curl -I https://api.example.uz/packs/stable/5/media.zip                           # 200 va Content-Length
+```
+
+Fayl almashtirilsa `publish_media` ni qayta ishga tushiring (hajm va hash
+yangilanadi). Arxivlar hamma uchun bir xil, shaxsiy ma'lumot emas — shuning
+uchun ular zaxira (4-bo'lim) ga kirmaydi; manba nusxasi sizda qolsin.
+
+## 6. Yangilash
 
 ```bash
 cd /opt/logomind && git pull
@@ -107,7 +127,7 @@ docker compose -f docker-compose.yml up -d --build   # migratsiyalar avtomatik
 Migratsiya xato bersa `web` ko'tarilmaydi va eski konteyner ishlashda qoladi
 (healthcheck) — avval `docker compose logs web` ni o'qing.
 
-## 6. Eskiz.uz bo'yicha eslatma
+## 7. Eskiz.uz bo'yicha eslatma
 
 - SMS matni o'zbekcha; Eskiz'da shablon moderatsiyadan o'tgan bo'lishi shart.
   Shablonni o'zgartirsangiz, `apps/accounts/sms.py` dagi matn shablonga
@@ -118,7 +138,7 @@ Migratsiya xato bersa `web` ko'tarilmaydi va eski konteyner ishlashda qoladi
 - Eskiz API detallarini ishga tushirishdan oldin rasmiy hujjat bilan
   **solishtiring** (kod uchinchi tomon SDK'lariga qarab yozilgan).
 
-## 7. Heroku (hozirgi production)
+## 8. Heroku (hozirgi production)
 
 Hozir ilova Heroku'da (`logomind-api`, eu). Bu kodga o'tishda:
 
@@ -133,4 +153,7 @@ Hozir ilova Heroku'da (`logomind-api`, eu). Bu kodga o'tishda:
    ishlatmaydi. Jadvallarni o'chirishdan oldin zaxira oling:
    `heroku pg:backups:capture`.
 4. Heroku Postgres avtomatik zaxirasini yoqing (`heroku pg:backups:schedule`).
-5. Deploy: `git push heroku <branch>:main` — faqat testlar yashil bo'lgach.
+5. **B2 Heroku'da ishlamaydi**: dyno diski vaqtinchalik va Caddy yo'q. Arxivlarni
+   shu yerda berish uchun tashqi saqlash kerak (yangi uchinchi tomon) —
+   VPS'ga o'tishgacha `archives` bo'sh qoladi (`null`).
+6. Deploy: `git push heroku <branch>:main` — faqat testlar yashil bo'lgach.

@@ -84,8 +84,8 @@ class Command(BaseCommand):
         if not isinstance(version, str) or not version or len(version) > 32:
             raise CommandError("'version' (32 belgigacha matn) majburiy.")
         checksum = data.get("checksum", "")
-        if not isinstance(checksum, str) or len(checksum) > 64:
-            raise CommandError("'checksum' 64 belgigacha matn bo'lishi kerak.")
+        if not isinstance(checksum, str) or len(checksum) > 80:
+            raise CommandError("'checksum' 80 belgigacha matn bo'lishi kerak.")
         exercises = data.get("exercises")
         if not isinstance(exercises, list) or not exercises:
             raise CommandError("'exercises' bo'sh bo'lmagan ro'yxat bo'lishi kerak.")

@@ -1,7 +1,18 @@
 # Automatic HTTPS (Let's Encrypt) for $DOMAIN; `localhost` gets a local CA cert.
 {$DOMAIN:localhost} {
 	encode zstd gzip
-	reverse_proxy web:8000
+
+	# B2: media archives are plain files; Range requests (resumable downloads)
+	# are handled by file_server. Public content, no cookies.
+	handle_path /packs/* {
+		root * /srv/packs
+		file_server
+		header Cache-Control "public, max-age=3600"
+	}
+
+	handle {
+		reverse_proxy web:8000
+	}
 
 	header {
 		-Server

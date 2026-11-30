@@ -252,6 +252,13 @@ ESKIZ_BASE_URL = env("ESKIZ_BASE_URL", default="https://notify.eskiz.uz/api")
 REVIEW_PHONE = env("REVIEW_PHONE", default="")
 REVIEW_OTP = env("REVIEW_OTP", default="")
 
+# ── Media archives (B2) ────────────────────────────────────────────
+# Zip archives are plain files that Caddy serves from PACKS_DIR at
+# PACKS_BASE_URL (e.g. https://api.example.uz/packs). Django never serves or
+# accepts them; `manage.py publish_media` only records url/size/hash.
+PACKS_DIR = Path(env("PACKS_DIR", default=str(BASE_DIR / "packs")))
+PACKS_BASE_URL = env("PACKS_BASE_URL", default="").rstrip("/")
+
 # ── Invites (child_access) ─────────────────────────────────────────
 INVITE_TTL_MINUTES = env.int("INVITE_TTL_MINUTES", default=60)
 

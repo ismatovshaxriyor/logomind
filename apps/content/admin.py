@@ -7,6 +7,7 @@ from .models import ContentPack, Exercise
 class ContentPackAdmin(admin.ModelAdmin):
     list_display = ("id", "version", "channel", "is_current", "published_at")
     list_filter = ("channel", "is_current")
+    readonly_fields = ("archives",)  # written by `manage.py publish_media`
 
 
 @admin.register(Exercise)

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.common.models import TimeStampedModel, UUIDModel
 
-from .validators import validate_document
+from .validators import validate_archives, validate_document
 
 
 class Channel(models.TextChoices):
@@ -25,7 +25,13 @@ class ContentPack(UUIDModel):
 
     version = models.CharField(max_length=32)
     channel = models.CharField(max_length=10, choices=Channel.choices, default=Channel.STABLE)
-    checksum = models.CharField(max_length=64, blank=True)
+    # "sha256:<hex>" of the main media archive (see `archives`); blank if none.
+    checksum = models.CharField(max_length=80, blank=True)
+    # B2: downloadable media, kept out of the schema on purpose — which
+    # archives exist is a publishing decision, not a migration. Keys: media,
+    # audio_uz, audio_ru, audio_en; each {url, size_bytes, checksum}. Written
+    # by `manage.py publish_media`.
+    archives = models.JSONField(default=dict, blank=True, validators=[validate_archives])
     published_at = models.DateTimeField(default=timezone.now)
     is_current = models.BooleanField(default=False)
 
@@ -39,6 +45,10 @@ class ContentPack(UUIDModel):
 
     def __str__(self):
         return f"{self.channel}:{self.version}"
+
+    def clean(self):
+        super().clean()
+        validate_archives(self.archives)  # field validators skip "empty" values such as []
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)

@@ -11,7 +11,7 @@ turibdi.
 | # | So'rov | Holat |
 |---|---|---|
 | B1 | Logoped bolaning natijalarini o'qishi (`children/{id}/sessions|rewards|assessments|summary`) | **Bajarilgan** — [progress.md](progress.md#reading-a-childs-results-b1); `trend` qo'shimcha maydon |
-| B2 | Media arxivlari (`download_url`, `size_bytes`, til bo'yicha bo'lingan) | **Kechiktirilgan** (7-bosqich) |
+| B2 | Media arxivlari (`download_url`, `size_bytes`, til bo'yicha bo'lingan) | **Bajarilgan** — [content.md](content.md#media-archives-b2) |
 | B3 | `content/packs/current/` va `content/exercises/` ochiq (`AllowAny`) | **Bajarilgan** — [content.md](content.md) |
 | B9 | Ovoz yozuvlari | **Kechiktirilgan**; fayl saqlash (`MEDIA_ROOT`) yo'q — qaror kutilmoqda |
 | B10 | `DELETE /api/v1/auth/me/` → `204` | **Bajarilgan** — [accounts.md](accounts.md) |
