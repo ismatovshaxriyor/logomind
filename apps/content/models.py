@@ -10,6 +10,8 @@ from django.utils import timezone
 
 from apps.common.models import TimeStampedModel, UUIDModel
 
+from .validators import validate_document
+
 
 class Channel(models.TextChoices):
     STABLE = "stable", "Stable"
@@ -80,6 +82,10 @@ class Exercise(UUIDModel, TimeStampedModel):
 
     def __str__(self):
         return self.slug
+
+    def clean(self):
+        super().clean()
+        validate_document(self.document)
 
     def save(self, *args, **kwargs):
         doc = self.document or {}
