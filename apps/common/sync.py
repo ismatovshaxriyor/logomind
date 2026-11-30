@@ -50,6 +50,11 @@ class PushSerializer(serializers.Serializer):
 
     id = serializers.UUIDField()
 
+    @classmethod
+    def prepare_batch(cls, rows, context) -> None:
+        """Hook: load, in one query, whatever ``validate`` needs for the whole
+        batch (e.g. the sessions its rows refer to) into ``context``."""
+
     def build_instance(self, validated_data):
         raise NotImplementedError
 
@@ -76,20 +81,25 @@ class PushSerializer(serializers.Serializer):
             raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
 
 
+def uuids_in(rows, key="id") -> set:
+    """Every well-formed UUID found under ``key`` in ``rows`` (junk is skipped;
+    the row serializer rejects it later)."""
+    found = set()
+    for row in rows:
+        if not isinstance(row, dict) or key not in row:
+            continue
+        try:
+            found.add(uuid.UUID(str(row[key])))
+        except ValueError:
+            continue
+    return found
+
+
 def _load_existing(model, serializer_class, rows) -> dict:
     """``{pk: scope tuple}`` for every already-stored row named in ``rows``."""
     fields = serializer_class.scope_fields
-    if not fields:
-        return {}
-    ids = set()
-    for row in rows:
-        if not isinstance(row, dict) or "id" not in row:
-            continue
-        try:
-            ids.add(uuid.UUID(str(row["id"])))
-        except ValueError:
-            continue  # the row serializer will reject it
-    if not ids:
+    ids = uuids_in(rows)
+    if not fields or not ids:
         return {}
     return {
         pk: tuple(values)
@@ -117,6 +127,7 @@ def process_push_rows(*, serializer_class, model, rows, request, unique_fields, 
     key_of_pk = {}  # pk -> conflict key, to catch one id used for two different rows
     # One dict for the whole batch: shared memo + the rows that already exist.
     context = {"request": request, "_existing": _load_existing(model, serializer_class, rows)}
+    serializer_class.prepare_batch(rows, context)
 
     for row in rows:
         row_id = row.get("id") if isinstance(row, dict) else None

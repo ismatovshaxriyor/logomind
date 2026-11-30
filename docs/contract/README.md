@@ -42,3 +42,12 @@ u esa *nega*sini tushuntiradi.
   `can_read_child` / `can_write_child` orqali tekshiriladi — bola egasi,
   yoki `child_access` orqali (`can_edit` bilan yoki bo'lmasdan) ruxsat
   berilgan foydalanuvchi. Bolani o'chirish faqat ega uchun.
+- **Begona `id`**: agar yuborilgan `id` allaqachon *boshqa* bolaning (yoki
+  `answers` uchun boshqa `(session, round_index)` juftligining) qatoriga
+  tegishli bo'lsa, qator `rejected`ga tushadi
+  (`{"id": ["Bu id boshqa yozuvga tegishli."]}`) — mavjud yozuv hech qachon
+  ustidan yozilmaydi.
+- **Bir batch ichida takror**: bir xil kalitli qatorlar birlashtiriladi
+  (oxirgisi yutadi); xato emas.
+- **Til**: barcha `detail` xabarlari o'zbekcha; DRF/JWT standart inglizcha
+  matnlari almashtirilgan.

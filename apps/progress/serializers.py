@@ -1,21 +1,28 @@
 from rest_framework import serializers
 
-from apps.children.access import can_write_child
-from apps.common.sync import PushSerializer
+from apps.common.sync import PushSerializer, uuids_in
 
 from .models import Answer, Assessment, IntakeBand, Reward, Session
 
 
+def _load_sessions(rows, key, context) -> None:
+    """Preload ``{session id: child id}`` for the sessions ``rows`` refer to."""
+    ids = uuids_in(rows, key)
+    sessions = Session.objects.filter(pk__in=ids).values_list("pk", "child_id") if ids else []
+    context["_sessions"] = dict(sessions)
+
+
 class SessionPushSerializer(PushSerializer):
+    scope_fields = ("child_id",)
+
     child_id = serializers.UUIDField()
     exercise_slug = serializers.CharField(max_length=150)
     started_at = serializers.DateTimeField()
     finished_at = serializers.DateTimeField(required=False, allow_null=True)
 
     def validate(self, attrs):
-        request = self.context["request"]
-        if not can_write_child(request.user, attrs["child_id"]):
-            raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
+        self.require_write(attrs["child_id"])
+        self.reject_foreign_id(attrs["id"], attrs["child_id"])
         return attrs
 
     def build_instance(self, validated_data):
@@ -30,7 +37,15 @@ class SessionPushSerializer(PushSerializer):
 
 class AnswerPushSerializer(PushSerializer):
     """`session_id` is injected server-side from the parent session row this
-    answer was nested under — see apps.progress.views.SessionsPushView."""
+    answer was nested under — see apps.progress.views.SessionsPushView.
+
+    The idempotency key is ``(session, round_index)``, not ``id``: a retry
+    that carries a fresh client id for the same pair updates the existing
+    row. The reverse is rejected — an id that is already used for a
+    *different* pair would otherwise blow up on the primary key.
+    """
+
+    scope_fields = ("session_id", "round_index")
 
     session_id = serializers.UUIDField()
     round_index = serializers.IntegerField(min_value=0)
@@ -38,13 +53,16 @@ class AnswerPushSerializer(PushSerializer):
     response = serializers.JSONField(required=False, default=dict)
     answered_at = serializers.DateTimeField()
 
+    @classmethod
+    def prepare_batch(cls, rows, context):
+        _load_sessions(rows, "session_id", context)
+
     def validate(self, attrs):
-        request = self.context["request"]
-        session = Session.objects.filter(pk=attrs["session_id"]).only("id", "child_id").first()
-        if session is None:
+        child_id = self.context["_sessions"].get(attrs["session_id"])
+        if child_id is None:
             raise serializers.ValidationError({"session_id": "Sessiya topilmadi."})
-        if not can_write_child(request.user, session.child_id):
-            raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
+        self.require_write(child_id)
+        self.reject_foreign_id(attrs["id"], attrs["session_id"], attrs["round_index"])
         return attrs
 
     def build_instance(self, validated_data):
@@ -59,20 +77,22 @@ class AnswerPushSerializer(PushSerializer):
 
 
 class RewardPushSerializer(PushSerializer):
+    scope_fields = ("child_id",)
+
     child_id = serializers.UUIDField()
     session_id = serializers.UUIDField(required=False, allow_null=True)
     kind = serializers.CharField(max_length=50)
     awarded_at = serializers.DateTimeField()
 
+    @classmethod
+    def prepare_batch(cls, rows, context):
+        _load_sessions(rows, "session_id", context)
+
     def validate(self, attrs):
-        request = self.context["request"]
-        if not can_write_child(request.user, attrs["child_id"]):
-            raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
+        self.require_write(attrs["child_id"])
+        self.reject_foreign_id(attrs["id"], attrs["child_id"])
         session_id = attrs.get("session_id")
-        if (
-            session_id
-            and not Session.objects.filter(pk=session_id, child_id=attrs["child_id"]).exists()
-        ):
+        if session_id and self.context["_sessions"].get(session_id) != attrs["child_id"]:
             raise serializers.ValidationError(
                 {"session_id": "Bu sessiya ko'rsatilgan bolaga tegishli emas."}
             )
@@ -92,16 +112,17 @@ class AssessmentPushSerializer(PushSerializer):
     """Wire field is `starting_level` (matches the original Postgres column
     name), mapped onto the model's `intake_band` attribute — see "defect 1"
     in docs/contract/backend-map.md. A tier-like value ("3") is rejected here; only
-    foundation/intermediate/advanced pass."""
+    foundation/intermediate/advanced pass. Nothing is coerced."""
+
+    scope_fields = ("child_id",)
 
     child_id = serializers.UUIDField()
     starting_level = serializers.ChoiceField(choices=IntakeBand.choices, source="intake_band")
     assessed_at = serializers.DateTimeField()
 
     def validate(self, attrs):
-        request = self.context["request"]
-        if not can_write_child(request.user, attrs["child_id"]):
-            raise serializers.ValidationError("Bu bolani tahrirlashga ruxsat yo'q.")
+        self.require_write(attrs["child_id"])
+        self.reject_foreign_id(attrs["id"], attrs["child_id"])
         return attrs
 
     def build_instance(self, validated_data):
