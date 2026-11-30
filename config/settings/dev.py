@@ -1,10 +1,11 @@
 """Development settings."""
 
 from .base import *  # noqa: F401,F403
-from .base import REST_FRAMEWORK
+from .base import REST_FRAMEWORK, env
 
 DEBUG = True
 ALLOWED_HOSTS = ["*"]
+SECRET_KEY = env("SECRET_KEY", default="dev-only-insecure-key-do-not-use-in-production-0123456789")
 
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,

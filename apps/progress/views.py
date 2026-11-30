@@ -1,5 +1,5 @@
 """sync/sessions, sync/rewards, sync/assessments — device -> server only.
-See docs/backend-map.md "The rule everything follows"."""
+See docs/contract/backend-map.md "The rule everything follows"."""
 
 from django.db import transaction
 from drf_spectacular.types import OpenApiTypes

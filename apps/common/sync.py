@@ -5,7 +5,7 @@ assessments) follows the same shape: the device pushes a batch of rows;
 each row either lands — idempotently, via ``INSERT ... ON CONFLICT DO
 UPDATE`` — or is rejected. The whole batch never hard-fails for one bad row:
 a failed push is not an error state, the next sync tick just retries with
-the same payload (see docs/backend-map.md, "The rule everything follows").
+the same payload (see docs/contract/backend-map.md, "The rule everything follows").
 """
 
 from rest_framework import serializers

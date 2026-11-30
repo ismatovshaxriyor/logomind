@@ -1,4 +1,4 @@
-"""Sign-in — see docs/backend-map.md "What is not built #1".
+"""Sign-in — see docs/contract/backend-map.md "What is not built #1".
 
 Nothing about this backend is required for the app to function; these
 endpoints exist purely to let the sync path (device -> server) authenticate.
@@ -35,7 +35,7 @@ from .serializers import (
     OtpVerifySerializer,
     RegisterSerializer,
 )
-from .tasks import send_otp_sms
+from .sms import get_backend
 
 OTP_CACHE_KEY = "otp:{phone}"
 
@@ -87,7 +87,7 @@ class LoginView(APIView):
 )
 class LogoutView(APIView):
     """Blacklists the given refresh token. Stops sync — it does not touch a
-    single local row on the device (see docs/backend-map.md, done-when #1)."""
+    single local row on the device (see docs/contract/backend-map.md, done-when #1)."""
 
     def post(self, request):
         refresh = request.data.get("refresh")
@@ -118,7 +118,7 @@ class OtpRequestView(APIView):
             {"hash": _hash_code(code), "attempts": 0},
             timeout=settings.OTP_TTL_SECONDS,
         )
-        send_otp_sms.delay(phone, code)
+        get_backend().send(phone, code)
         return Response({"detail": "Kod yuborildi."})
 
 

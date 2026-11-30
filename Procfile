@@ -1,3 +1,2 @@
-release: python manage.py migrate --noinput
-web: uvicorn config.asgi:application --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
-worker: celery -A config worker -l info
+release: python manage.py migrate --noinput && python manage.py createcachetable
+web: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-2} --access-logfile -

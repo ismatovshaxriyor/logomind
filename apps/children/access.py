@@ -1,6 +1,6 @@
 """The single access-control implementation for child-scoped data.
 
-Translates docs/backend-map.md's `can_read_child(uuid)` / `can_write_child(uuid)`
+Translates docs/contract/backend-map.md's `can_read_child(uuid)` / `can_write_child(uuid)`
 SECURITY DEFINER functions into Django. Every app that touches a child-scoped
 table (progress, clinical) imports `can_read_child` / `can_write_child` from
 here — nothing re-implements this check. Deleting a child stays with the

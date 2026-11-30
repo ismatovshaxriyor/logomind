@@ -1,5 +1,5 @@
 """content_packs, exercises — server -> device only, read-only from the
-app's point of view. See docs/backend-map.md "The rule everything follows":
+app's point of view. See docs/contract/backend-map.md "The rule everything follows":
 this never touches the progress path."""
 
 from django.contrib.postgres.fields import ArrayField
@@ -51,7 +51,7 @@ class Exercise(UUIDModel, TimeStampedModel):
     content change must never be a schema migration. `module_code`, `level`,
     `diagnoses`, `age_min_months`/`age_max_months` are duplicated out of it
     purely so they can be indexed; `save()` always re-derives them, they are
-    never set directly. See docs/backend-map.md "Column rules that are not
+    never set directly. See docs/contract/backend-map.md "Column rules that are not
     obvious"."""
 
     pack = models.ForeignKey(ContentPack, on_delete=models.CASCADE, related_name="exercises")

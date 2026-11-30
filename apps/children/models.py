@@ -1,4 +1,4 @@
-"""children, child_diagnoses, child_access — see docs/backend-map.md
+"""children, child_diagnoses, child_access — see docs/contract/backend-map.md
 "Identity" and "What is not built #2"."""
 
 import uuid
@@ -14,7 +14,7 @@ from apps.common.models import TimeStampedModel, UUIDModel
 
 class ChildQuerySet(models.QuerySet):
     """The one place access to a child is decided. Nothing else may
-    re-implement this — see docs/backend-map.md "Identity"."""
+    re-implement this — see docs/contract/backend-map.md "Identity"."""
 
     def readable_by(self, user):
         return self.filter(Q(owner=user) | Q(access_grants__grantee=user)).distinct()
@@ -31,7 +31,7 @@ class ChildQuerySet(models.QuerySet):
 class Child(UUIDModel, TimeStampedModel):
     """Never has its own account — a child never signs in. Deliberately has
     no avatar field: photographs of children stay on the device only (see
-    docs/backend-map.md "Column rules that are not obvious")."""
+    docs/contract/backend-map.md "Column rules that are not obvious")."""
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="owned_children"
@@ -39,7 +39,7 @@ class Child(UUIDModel, TimeStampedModel):
     full_name = models.CharField(max_length=150)
     birth_date = models.DateField(null=True, blank=True)
     # Difficulty tier (1-4) — NOT the same thing as assessments.intake_band,
-    # which is an enum. See "defect 1" in docs/backend-map.md.
+    # which is an enum. See "defect 1" in docs/contract/backend-map.md.
     starting_level = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(4)]
     )

@@ -1,4 +1,4 @@
-.PHONY: up down migrate makemigrations createsuperuser seed test shell logs
+.PHONY: up down migrate makemigrations createsuperuser seed test lint shell logs purge
 
 up:
 	docker compose up -d --build
@@ -20,6 +20,12 @@ seed:
 
 test:
 	docker compose exec web pytest
+
+lint:
+	docker compose exec web ruff check .
+
+purge:
+	docker compose exec web python manage.py purge_expired
 
 shell:
 	docker compose exec web python manage.py shell

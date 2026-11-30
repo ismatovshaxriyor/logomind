@@ -215,7 +215,7 @@ class TestRewardsPush:
 
 
 class TestAssessmentsPushDefect1:
-    """docs/backend-map.md "defect 1" — starting_level means two different
+    """docs/contract/backend-map.md "defect 1" — starting_level means two different
     things on Child vs Assessment. A tier value must never silently land in
     an assessment's intake_band."""
 

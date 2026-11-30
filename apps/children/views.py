@@ -1,5 +1,5 @@
 """children, child_diagnoses (push), child_access (invite/redeem/revoke) —
-see docs/backend-map.md "What is not built #2"."""
+see docs/contract/backend-map.md "What is not built #2"."""
 
 import hashlib
 import secrets

@@ -91,7 +91,7 @@ class RewardPushSerializer(PushSerializer):
 class AssessmentPushSerializer(PushSerializer):
     """Wire field is `starting_level` (matches the original Postgres column
     name), mapped onto the model's `intake_band` attribute — see "defect 1"
-    in docs/backend-map.md. A tier-like value ("3") is rejected here; only
+    in docs/contract/backend-map.md. A tier-like value ("3") is rejected here; only
     foundation/intermediate/advanced pass."""
 
     child_id = serializers.UUIDField()

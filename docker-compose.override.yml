@@ -1,0 +1,21 @@
+# Local development — picked up automatically by `docker compose up`.
+# Production runs `docker compose -f docker-compose.yml up -d` and never
+# sees this file.
+services:
+  db:
+    ports:
+      - "5434:5432"
+
+  web:
+    build:
+      args:
+        INSTALL_DEV: "true"
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+
+  # Caddy is for the public HTTPS endpoint; locally the app is on :8000.
+  caddy:
+    profiles: ["https"]

@@ -1,4 +1,4 @@
-"""assignments, session_notes — see docs/backend-map.md "What is not built
+"""assignments, session_notes — see docs/contract/backend-map.md "What is not built
 #3" and "#4"."""
 
 from django.shortcuts import get_object_or_404

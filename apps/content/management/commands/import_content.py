@@ -1,6 +1,6 @@
 """Import a content pack + its exercises from a JSON file.
 
-Content updates never require a schema migration — see docs/backend-map.md
+Content updates never require a schema migration — see docs/contract/backend-map.md
 "Column rules that are not obvious". Expected file shape:
 
 {

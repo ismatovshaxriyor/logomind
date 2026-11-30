@@ -1,5 +1,5 @@
 """Identity: replaces the Supabase auth.users + public.profiles split with a
-single model. See docs/backend-map.md "Identity"."""
+single model. See docs/contract/backend-map.md "Identity"."""
 
 import uuid
 

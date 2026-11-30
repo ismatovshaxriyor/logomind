@@ -1,4 +1,4 @@
-"""assignments, session_notes — see docs/backend-map.md "What is not built
+"""assignments, session_notes — see docs/contract/backend-map.md "What is not built
 #3" and "#4"."""
 
 import uuid
@@ -48,7 +48,7 @@ class SessionNote(models.Model):
     """`session` is nullable and ON DELETE SET NULL — a note about a child's
     week is not about one session, and deleting a session must not erase a
     clinician's observation. Matches the spec's SQL verbatim; see
-    docs/backend-map.md "What is not built #4"."""
+    docs/contract/backend-map.md "What is not built #4"."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="notes")

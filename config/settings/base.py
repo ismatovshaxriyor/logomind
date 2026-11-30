@@ -1,12 +1,12 @@
 """
 LogoMind — base settings.
 
-Shared across dev/prod/test. Environment-driven via django-environ.
+Shared across dev/prod/test. Environment-driven via django-environ; every
+secret comes from the environment, never from this file.
 
-Context for anyone reading this file cold: this backend replaces a Supabase
-project. SQLite on the child's device is the source of truth; this API is a
-backup channel, never a merge point. See BACKEND_SETUP.md and the original
-"Backend map" spec (kept in docs/) for the rules that shaped these settings.
+Context for anyone reading this file cold: SQLite on the child's device is
+the source of truth; this API is a backup channel, never a merge point. See
+docs/contract/backend-map.md for the rules that shaped these settings.
 """
 
 from datetime import timedelta
@@ -19,10 +19,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 env = environ.Env(
     DEBUG=(bool, False),
-    SECRET_KEY=(str, "insecure-dev-key-change-me"),
     ALLOWED_HOSTS=(list, ["*"]),
     CORS_ALLOWED_ORIGINS=(list, []),
-    CORS_ALLOW_ALL_ORIGINS=(bool, True),
+    CORS_ALLOW_ALL_ORIGINS=(bool, False),
 )
 
 env_file = BASE_DIR / ".env"
@@ -30,14 +29,15 @@ if env_file.exists():
     env.read_env(str(env_file))
 
 # ── Core ──────────────────────────────────────────────────────────
-SECRET_KEY = env("SECRET_KEY")
+# No default for SECRET_KEY: a missing key must fail loudly, not silently
+# fall back to a value that is public in the repository. dev.py / test.py
+# provide their own throwaway keys.
+SECRET_KEY = env("SECRET_KEY", default="")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
 # ── Applications ──────────────────────────────────────────────────
 DJANGO_APPS = [
-    "daphne",  # must precede staticfiles for ASGI runserver
-    "jazzmin",  # must precede django.contrib.admin (overrides admin templates)
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -51,12 +51,7 @@ THIRD_PARTY_APPS = [
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
-    "django_filters",
     "drf_spectacular",
-    "channels",
-    "django_celery_beat",
-    "django_celery_results",
-    "auditlog",
 ]
 
 LOCAL_APPS = [
@@ -80,13 +75,10 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    # Captures the acting user on audited model changes (must follow auth).
-    "auditlog.middleware.AuditlogMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
-ASGI_APPLICATION = "config.asgi.application"
 
 TEMPLATES = [
     {
@@ -105,15 +97,31 @@ TEMPLATES = [
 ]
 
 # ── Database ──────────────────────────────────────────────────────
-DATABASES = {
+# DATABASE_URL (Heroku and friends) wins; otherwise the POSTGRES_* variables
+# docker-compose uses.
+if env("DATABASE_URL", default=""):
+    DATABASES = {"default": env.db_url("DATABASE_URL")}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("POSTGRES_DB", default="logomind"),
+            "USER": env("POSTGRES_USER", default="logomind"),
+            "PASSWORD": env("POSTGRES_PASSWORD", default="logomind"),
+            "HOST": env("POSTGRES_HOST", default="db"),
+            "PORT": env("POSTGRES_PORT", default="5432"),
+        }
+    }
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
+
+# ── Cache ─────────────────────────────────────────────────────────
+# Throttling counters live in the database cache — no Redis. The table is
+# created by `manage.py createcachetable` (the entrypoint / Heroku release
+# phase run it; it is idempotent).
+CACHES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("POSTGRES_DB", default="logomind"),
-        "USER": env("POSTGRES_USER", default="logomind"),
-        "PASSWORD": env("POSTGRES_PASSWORD", default="logomind"),
-        "HOST": env("POSTGRES_HOST", default="db"),
-        "PORT": env("POSTGRES_PORT", default="5432"),
-        "CONN_MAX_AGE": 60,
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
     }
 }
 
@@ -130,7 +138,9 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # ── i18n ──────────────────────────────────────────────────────────
-LANGUAGE_CODE = "en-us"
+# Django ships an Uzbek catalogue; DRF does not, so DRF's own messages are
+# translated in apps.common.errors.
+LANGUAGE_CODE = "uz"
 TIME_ZONE = "Asia/Tashkent"
 USE_I18N = True
 USE_TZ = True
@@ -138,7 +148,7 @@ USE_TZ = True
 # ── Static ────────────────────────────────────────────────────────
 # No MEDIA_ROOT/MEDIA_URL: this app deliberately never stores uploaded files.
 # Children have no avatar column/endpoint — photographs of minors stay on the
-# device (see docs/backend-map.md "Column rules that are not obvious").
+# device (see docs/contract/backend-map.md "Column rules that are not obvious").
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
@@ -150,14 +160,10 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_FILTER_BACKENDS": (
-        "django_filters.rest_framework.DjangoFilterBackend",
-        "rest_framework.filters.SearchFilter",
-        "rest_framework.filters.OrderingFilter",
-    ),
     "DEFAULT_PAGINATION_CLASS": "apps.common.pagination.DefaultPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.common.errors.exception_handler",
     "DEFAULT_THROTTLE_CLASSES": (
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
@@ -193,11 +199,10 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
     "PREPROCESSING_HOOKS": ["apps.common.openapi.exclude_api_root"],
-    # Fixes tag order/grouping in Swagger UI to match docs/README.md's
-    # "Bo'limlar" table — without this, tags are inferred from URL path
-    # segments and fragment inconsistently (e.g. "sync", "invites",
-    # "caseload" as separate tags instead of one "Children" tag).
+    # Fixes tag order/grouping in Swagger UI to match
+    # docs/contract/README.md's "Bo'limlar" table.
     "TAGS": [
+        {"name": "System", "description": "Sog'liq tekshiruvi."},
         {"name": "Auth", "description": "Ro'yxatdan o'tish, kirish, telefon OTP, JWT, profil."},
         {
             "name": "Children",
@@ -220,44 +225,24 @@ CORS_ALLOW_ALL_ORIGINS = env("CORS_ALLOW_ALL_ORIGINS")
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
 
-# ── Redis / Channels / Celery ─────────────────────────────────────
-# Celery only carries OTP SMS delivery (and later, content import jobs) —
-# nothing on the progress-sync path depends on it being up. Channels carries
-# a same-account WebSocket notification stream (apps.common.consumers) —
-# purely a convenience layered on top of sync, never a substitute for it.
-REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
-
-CHANNEL_LAYERS = {
-    "default": {
-        "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {"hosts": [env("CHANNELS_REDIS_URL", default="redis://redis:6379/3")]},
-    }
-}
-
-CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/1")
-CELERY_RESULT_BACKEND = "django-db"
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
-# true -> `.delay()` runs inline, no worker needed (Heroku runs without a
-# worker dyno; one OTP SMS call is cheap enough to do in-request).
-CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
-
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": env("CACHE_REDIS_URL", default="redis://redis:6379/2"),
-    }
-}
-
 # ── SMS (phone OTP for parents) ────────────────────────────────────
-# Pluggable so prod can point at a real provider (e.g. Eskiz.uz) without
-# touching call sites — see apps.accounts.sms.
+# Pluggable: dev prints the code, tests collect it in memory, prod talks to
+# Eskiz.uz. See apps.accounts.sms.
 SMS_BACKEND = env("SMS_BACKEND", default="apps.accounts.sms.ConsoleSmsBackend")
 OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
+
+ESKIZ_EMAIL = env("ESKIZ_EMAIL", default="")
+ESKIZ_PASSWORD = env("ESKIZ_PASSWORD", default="")
+ESKIZ_SENDER = env("ESKIZ_SENDER", default="4546")
+ESKIZ_BASE_URL = env("ESKIZ_BASE_URL", default="https://notify.eskiz.uz/api")
+
+# ── App Review login (B11) ─────────────────────────────────────────
+# When BOTH are set, no SMS is sent to REVIEW_PHONE and REVIEW_OTP is
+# accepted for it, so Apple/Google reviewers can sign in. Either one empty
+# -> the feature does not exist. See apps.accounts.review.
+REVIEW_PHONE = env("REVIEW_PHONE", default="")
+REVIEW_OTP = env("REVIEW_OTP", default="")
 
 # ── Invites (child_access) ─────────────────────────────────────────
 INVITE_TTL_MINUTES = env.int("INVITE_TTL_MINUTES", default=60)
@@ -265,99 +250,27 @@ INVITE_TTL_MINUTES = env.int("INVITE_TTL_MINUTES", default=60)
 # ── Domain constants ────────────────────────────────────────────────
 SESSION_NOTE_MAX_LENGTH = 4000
 
-# ── Audit log (django-auditlog) ───────────────────────────────────
-# Who-changed-what for the tables where that matters clinically/legally —
-# not the high-volume progress-sync tables (sessions/answers), which are
-# already an immutable device -> server log by construction. Browse entries
-# in the admin under "Auditlog -> Log entries".
-AUDITLOG_INCLUDE_TRACKING_MODELS = (
-    {"model": "accounts.User", "exclude_fields": ["password", "last_login"]},
-    "children.Child",
-    "children.ChildAccess",
-    "children.ChildInvite",
-    "clinical.Assignment",
-    "clinical.SessionNote",
-    "content.ContentPack",
-    "content.Exercise",
-)
-
-# ── Jazzmin admin theme ───────────────────────────────────────────
-JAZZMIN_SETTINGS = {
-    "site_title": "LogoMind admin",
-    "site_header": "LogoMind",
-    "site_brand": "LogoMind",
-    "site_logo": None,
-    "welcome_sign": "LogoMind boshqaruv paneliga xush kelibsiz",
-    "copyright": "LogoMind",
-    "search_model": ["accounts.User", "children.Child", "clinical.Assignment"],
-    "topmenu_links": [
-        {"name": "Bosh sahifa", "url": "admin:index", "permissions": ["auth.view_user"]},
-        {"name": "API hujjatlari", "url": "/api/docs/", "new_window": True},
-        {"name": "Foydalanuvchilar", "model": "accounts.User"},
-    ],
-    "show_sidebar": True,
-    "navigation_expanded": True,
-    "order_with_respect_to": ["accounts", "children", "content", "progress", "clinical"],
-    "icons": {
-        "auth": "fas fa-users-cog",
-        "auth.Group": "fas fa-users",
-        "accounts.User": "fas fa-user",
-        "children.Child": "fas fa-child",
-        "children.ChildDiagnosis": "fas fa-notes-medical",
-        "children.ChildAccess": "fas fa-user-shield",
-        "children.ChildInvite": "fas fa-envelope-open-text",
-        "content.ContentPack": "fas fa-box-open",
-        "content.Exercise": "fas fa-puzzle-piece",
-        "progress.Session": "fas fa-stopwatch",
-        "progress.Reward": "fas fa-star",
-        "progress.Assessment": "fas fa-clipboard-check",
-        "clinical.Assignment": "fas fa-tasks",
-        "clinical.SessionNote": "fas fa-sticky-note",
-        "auditlog.LogEntry": "fas fa-clipboard-list",
-        "django_celery_beat.PeriodicTask": "fas fa-clock",
-        "django_celery_beat.IntervalSchedule": "fas fa-hourglass-half",
-        "django_celery_beat.CrontabSchedule": "fas fa-calendar-alt",
-        "django_celery_beat.SolarSchedule": "fas fa-sun",
-        "django_celery_beat.ClockedSchedule": "fas fa-stopwatch-20",
-        "django_celery_results.TaskResult": "fas fa-list-check",
-        "django_celery_results.GroupResult": "fas fa-layer-group",
-        "token_blacklist.OutstandingToken": "fas fa-key",
-        "token_blacklist.BlacklistedToken": "fas fa-ban",
+# ── Logging ───────────────────────────────────────────────────────
+# Privacy: phone numbers are masked in every line that reaches the console
+# (apps.common.privacy), request bodies are never logged, and SQL (whose
+# parameters would carry names/phones) is kept out of the logs.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "redacted": {
+            "()": "apps.common.privacy.RedactingFormatter",
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+        }
     },
-    "default_icon_parents": "fas fa-chevron-circle-right",
-    "default_icon_children": "fas fa-circle",
-    "related_modal_active": True,
-    "language_chooser": False,
-}
-
-JAZZMIN_UI_TWEAKS = {
-    "navbar_small_text": False,
-    "footer_small_text": False,
-    "body_small_text": False,
-    "brand_small_text": False,
-    "brand_colour": "navbar-navy",
-    "accent": "accent-primary",
-    "navbar": "navbar-navy navbar-dark",
-    "no_navbar_border": False,
-    "navbar_fixed": True,
-    "layout_boxed": False,
-    "footer_fixed": False,
-    "sidebar_fixed": True,
-    "sidebar": "sidebar-dark-primary",
-    "sidebar_nav_small_text": False,
-    "sidebar_disable_expand": False,
-    "sidebar_nav_child_indent": True,
-    "sidebar_nav_compact_style": False,
-    "sidebar_nav_legacy_style": False,
-    "sidebar_nav_flat_style": False,
-    "theme": "default",
-    "dark_mode_theme": "darkly",
-    "button_classes": {
-        "primary": "btn-primary",
-        "secondary": "btn-secondary",
-        "info": "btn-info",
-        "warning": "btn-warning",
-        "danger": "btn-danger",
-        "success": "btn-success",
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "redacted"},
+    },
+    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        # Replaces Django's default "django" logger wiring so that everything
+        # goes through the redacting console handler, and only once.
+        "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "django.db.backends": {"level": "INFO"},
     },
 }

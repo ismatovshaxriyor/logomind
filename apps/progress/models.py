@@ -1,6 +1,6 @@
 """sessions, answers, rewards, assessments — device -> server, write-only.
 
-See docs/backend-map.md "The rule everything follows": there is no read
+See docs/contract/backend-map.md "The rule everything follows": there is no read
 endpoint here, and there never should be — the device is the source of
 truth for its own progress, this table is a backup + the channel a
 therapist reads through (apps.clinical exposes the therapist-facing views).
@@ -67,7 +67,7 @@ class Reward(UUIDModel):
 
 class IntakeBand(models.TextChoices):
     """Distinct from Child.starting_level (a 1-4 difficulty tier). See
-    "defect 1" in docs/backend-map.md."""
+    "defect 1" in docs/contract/backend-map.md."""
 
     FOUNDATION = "foundation", "Boshlang'ich"
     INTERMEDIATE = "intermediate", "O'rta"
