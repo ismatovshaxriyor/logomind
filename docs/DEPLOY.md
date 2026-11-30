@@ -1,0 +1,136 @@
+# Deploy — LogoMind API
+
+Bitta VPS (O'zbekistondagi hosting), Docker Compose: `web` (gunicorn),
+`db` (PostgreSQL 16), `caddy` (avtomatik HTTPS). Redis, Celery, tashqi
+monitoring/analytics yo'q. Uchinchi tomon faqat ikkita: **hosting** va
+**Eskiz.uz** (SMS).
+
+## 1. Birinchi ishga tushirish
+
+```bash
+git clone <repo> /opt/logomind && cd /opt/logomind
+cp .env.example .env && chmod 600 .env
+```
+
+`.env` ichida albatta (prod):
+
+| O'zgaruvchi | Qiymat |
+|---|---|
+| `DJANGO_SETTINGS_MODULE` | `config.settings.prod` |
+| `SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(64))"` (>= 50 belgi) |
+| `ALLOWED_HOSTS` | `api.example.uz` (aniq domen; `*` rad etiladi) |
+| `CSRF_TRUSTED_ORIGINS` | `https://api.example.uz` |
+| `DOMAIN` | `api.example.uz` (Caddy shu uchun sertifikat oladi) |
+| `POSTGRES_PASSWORD` | kuchli parol (`db` tashqariga ochilmaydi) |
+| `SMS_BACKEND` | `apps.accounts.sms.EskizSmsBackend` |
+| `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_SENDER` | Eskiz kabinetidan |
+| `REVIEW_PHONE`, `REVIEW_OTP` | faqat App Review paytida (6 xonali kod); aks holda **bo'sh** |
+
+DNS: `A` yozuvi serverga qaratilgan, 80 va 443 portlar ochiq bo'lsin.
+
+```bash
+docker compose -f docker-compose.yml up -d --build
+```
+
+> `docker-compose.override.yml` (dev) prod'da ishlatilmaydi — shuning uchun
+> `-f docker-compose.yml` ni aniq ko'rsating.
+
+`web` konteyneri ishga tushganda `migrate`, `createcachetable` va
+`collectstatic` ni o'zi bajaradi (`RUN_MIGRATIONS=true`).
+
+Tekshiruv:
+
+```bash
+curl -fsS https://api.example.uz/api/v1/health/        # {"status":"ok"}
+docker compose exec web python manage.py check --deploy  # "no issues"
+docker compose exec web python manage.py createsuperuser # admin uchun (logoped roli)
+```
+
+Admin (`/admin/`) faqat `User` (o'qish + bloklash), `ContentPack` va
+`Exercise` ni ko'rsatadi. Bola, sessiya, javob va eslatmalar admin'da
+**yo'q** — operator bola ma'lumotini ko'rmasligi kerak.
+
+## 2. Xavfsizlik
+
+- `DEBUG=False`, `SECRET_KEY` va `ALLOWED_HOSTS` bo'lmasa prod ishga tushmaydi.
+- HTTPS yo'naltirish, HSTS (1 yil, subdomain, preload), `nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, secure cookie'lar.
+  Health yo'llari HTTP'dan ham ochiq (konteyner probe'i uchun).
+- Server cheti: faqat 22 (kalit bilan), 80, 443 ochiq. `db` porti compose
+  tarmog'idan tashqariga chiqarilmagan.
+- Loglar: telefon maskalanadi (`+99890***4567`); OTP, invite kodi, bola ismi,
+  eslatma matni va request body hech qachon yozilmaydi.
+- OTP va invite kodlari bazada faqat HMAC-hash ko'rinishida.
+- Fayl saqlanmaydi (`MEDIA_ROOT` yo'q).
+
+## 3. Kunlik tozalash (cron)
+
+Muddati o'tgan OTP, invite va JWT blacklist yozuvlarini o'chiradi:
+
+```cron
+15 3 * * *  cd /opt/logomind && docker compose exec -T web python manage.py purge_expired >> /var/log/logomind-purge.log 2>&1
+```
+
+## 4. Zaxira (kunlik, shifrlangan, 30 kun)
+
+`scripts/backup.sh` — `pg_dump` → gzip → `gpg` (AES256) va 30 kundan
+eskilarini o'chiradi.
+
+```bash
+# bir marta:
+openssl rand -base64 32 > /root/.logomind-backup-key && chmod 600 /root/.logomind-backup-key
+#   !!! kalit nusxasini SERVERDAN TASHQARIDA ham saqlang — disk yo'qolsa
+#   kalitsiz zaxira ochilmaydi.
+
+# cron:
+30 3 * * *  BACKUP_PASSPHRASE_FILE=/root/.logomind-backup-key /opt/logomind/scripts/backup.sh >> /var/log/logomind-backup.log 2>&1
+```
+
+Tiklash:
+
+```bash
+gpg --batch --passphrase-file /root/.logomind-backup-key -d /var/backups/logomind/logomind-2026-12-01.sql.gz.gpg \
+  | gunzip | docker compose exec -T db psql -U logomind logomind
+```
+
+Zaxira nusxasini boshqa mashinaga ko'chirish — alohida qaror (yangi uchinchi
+tomon bo'lmasligi uchun avval so'rang). **Tiklashni kamida bir marta
+sinab ko'ring** — sinalmagan zaxira zaxira emas.
+
+## 5. Yangilash
+
+```bash
+cd /opt/logomind && git pull
+docker compose -f docker-compose.yml up -d --build   # migratsiyalar avtomatik
+```
+
+Migratsiya xato bersa `web` ko'tarilmaydi va eski konteyner ishlashda qoladi
+(healthcheck) — avval `docker compose logs web` ni o'qing.
+
+## 6. Eskiz.uz bo'yicha eslatma
+
+- SMS matni o'zbekcha; Eskiz'da shablon moderatsiyadan o'tgan bo'lishi shart.
+  Shablonni o'zgartirsangiz, `apps/accounts/sms.py` dagi matn shablonga
+  **aynan** mos bo'lsin.
+- Eskiz'ga ulanish `apps.accounts.sms.EskizSmsBackend` ichida; token 25 kun
+  keshlanadi, 401 bo'lsa bir marta yangilanadi. SMS yuborilmasa API `503`
+  qaytaradi (OTP yaratilmaydi).
+- Eskiz API detallarini ishga tushirishdan oldin rasmiy hujjat bilan
+  **solishtiring** (kod uchinchi tomon SDK'lariga qarab yozilgan).
+
+## 7. Heroku (hozirgi production)
+
+Hozir ilova Heroku'da (`logomind-api`, eu). Bu kodga o'tishda:
+
+1. `Procfile` allaqachon `release: migrate && createcachetable` ni bajaradi;
+   `web` dyno `gunicorn`. **Worker dyno kerak emas** — o'chiring:
+   `heroku ps:scale worker=0`.
+2. Config: `heroku config:set DJANGO_SETTINGS_MODULE=config.settings.prod SMS_BACKEND=apps.accounts.sms.EskizSmsBackend ESKIZ_EMAIL=… ESKIZ_PASSWORD=…`
+   (`SECRET_KEY`, `ALLOWED_HOSTS`, `DATABASE_URL` allaqachon bor; `ALLOWED_HOSTS`
+   da `*` bo'lmasin — `logomind.ismatov.uz,logomind-api-885c9b36decb.herokuapp.com`).
+3. Eski `REDIS_URL`/Celery o'zgaruvchilari va qolib ketgan jadvallar
+   (auditlog, celery) bo'lsa — ularni qo'lda tozalang; yangi kod ularni
+   ishlatmaydi. Jadvallarni o'chirishdan oldin zaxira oling:
+   `heroku pg:backups:capture`.
+4. Heroku Postgres avtomatik zaxirasini yoqing (`heroku pg:backups:schedule`).
+5. Deploy: `git push heroku <branch>:main` — faqat testlar yashil bo'lgach.

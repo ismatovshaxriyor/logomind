@@ -1,7 +1,8 @@
 """Seed a minimal demo dataset so the caseload/sync/content endpoints have
 something to show immediately after `docker compose up`. Not for prod."""
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.accounts.models import Role, User
@@ -15,6 +16,9 @@ class Command(BaseCommand):
     help = "Seed a demo parent, logoped, child, grant, content pack and a few sessions."
 
     def handle(self, **options):
+        # Creates a superuser with a published password — never on a real server.
+        if not settings.DEBUG:
+            raise CommandError("seed_demo faqat DEBUG=True (dev) muhitida ishlaydi.")
         admin, _ = User.objects.get_or_create(
             email="admin@example.com",
             defaults={

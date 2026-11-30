@@ -6,6 +6,7 @@ from django.conf import settings
 from django.test import override_settings
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
 from apps.common.factories import ParentFactory, auth
 from apps.common.privacy import RedactingFormatter, mask_phone, redact
 
@@ -109,3 +110,22 @@ class TestRedaction:
 @override_settings(DEBUG=False)
 def test_no_media_root_configured():
     assert not getattr(settings, "MEDIA_ROOT", "")
+
+
+class TestSeedDemo:
+    def test_refuses_to_run_outside_debug(self, settings):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        settings.DEBUG = False
+        with pytest.raises(CommandError, match="DEBUG"):
+            call_command("seed_demo")
+        assert not User.objects.exists()
+
+    def test_runs_in_debug_and_is_repeatable(self, settings):
+        from django.core.management import call_command
+
+        settings.DEBUG = True
+        call_command("seed_demo", stdout=io.StringIO())
+        call_command("seed_demo", stdout=io.StringIO())
+        assert User.objects.filter(role="parent").count() == 1
