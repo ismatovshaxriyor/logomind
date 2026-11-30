@@ -61,7 +61,11 @@ Admin (`/admin/`) faqat `User` (o'qish + bloklash), `ContentPack` va
 - Loglar: telefon maskalanadi (`+99890***4567`); OTP, invite kodi, bola ismi,
   eslatma matni va request body hech qachon yozilmaydi.
 - OTP va invite kodlari bazada faqat HMAC-hash ko'rinishida.
-- Fayl saqlanmaydi (`MEDIA_ROOT` yo'q).
+- `MEDIA_ROOT` yo'q, ommaviy fayl yo'q. Yagona istisno — bolalar ovoz yozuvlari
+  (B9): serverning yopiq diskida (`recordings` volume, `0700`), faqat 10
+  daqiqalik imzolangan havola orqali beriladi, bola/akkaunt o'chganda o'chadi,
+  `RECORDINGS_RETENTION_DAYS` (180) dan keyin `purge_expired` o'chiradi. Admin'da
+  ko'rinmaydi. Caddy yuklashni 2 MB bilan cheklaydi.
 
 ## 3. Kunlik tozalash (cron)
 
@@ -96,6 +100,16 @@ gpg --batch --passphrase-file /root/.logomind-backup-key -d /var/backups/logomin
 Zaxira nusxasini boshqa mashinaga ko'chirish — alohida qaror (yangi uchinchi
 tomon bo'lmasligi uchun avval so'rang). **Tiklashni kamida bir marta
 sinab ko'ring** — sinalmagan zaxira zaxira emas.
+
+## 4a. Ovoz yozuvlari (B9)
+
+Fayllar `recordings` Docker volume'ida (`/data/recordings`). Zaxira skripti
+ularni ham shifrlab oladi (`logomind-recordings-*.tar.gz.gpg`, 30 kun). Disk
+hajmini kuzating: bitta yozuv ~20–50 KB, bola uchun chegara 1000 ta.
+
+Retention'ni o'zgartirish: `.env` da `RECORDINGS_RETENTION_DAYS` (`0` — hech
+qachon o'chirmaslik). Bu **maxfiylik siyosati** bilan mos bo'lishi shart:
+siyosatda yozuvlar necha kun saqlanishi aniq yozilsin.
 
 ## 5. Media arxivlari (B2)
 
@@ -153,7 +167,11 @@ Hozir ilova Heroku'da (`logomind-api`, eu). Bu kodga o'tishda:
    ishlatmaydi. Jadvallarni o'chirishdan oldin zaxira oling:
    `heroku pg:backups:capture`.
 4. Heroku Postgres avtomatik zaxirasini yoqing (`heroku pg:backups:schedule`).
-5. **B2 Heroku'da ishlamaydi**: dyno diski vaqtinchalik va Caddy yo'q. Arxivlarni
+5. **B9 Heroku'da o'chirilsin**: `heroku config:set RECORDINGS_ENABLED=false` — dyno diski
+   vaqtinchalik, yuklangan yozuv restartda yo'qolar, ilova esa uni "yuborildi"
+   deb qurilmadan o'chirardi. O'chiq holatda yuklash `503` beradi va yozuv
+   telefonda qoladi.
+6. **B2 Heroku'da ishlamaydi**: dyno diski vaqtinchalik va Caddy yo'q. Arxivlarni
    shu yerda berish uchun tashqi saqlash kerak (yangi uchinchi tomon) —
    VPS'ga o'tishgacha `archives` bo'sh qoladi (`null`).
-6. Deploy: `git push heroku <branch>:main` — faqat testlar yashil bo'lgach.
+7. Deploy: `git push heroku <branch>:main` — faqat testlar yashil bo'lgach.

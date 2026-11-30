@@ -21,7 +21,8 @@ RUN pip install -r requirements.txt && \
 COPY . .
 RUN chmod +x scripts/*.sh \
     && useradd --create-home --uid 1000 app \
-    && mkdir -p /app/staticfiles && chown -R app:app /app/staticfiles
+    && mkdir -p /app/staticfiles /data/recordings \
+    && chown -R app:app /app/staticfiles /data/recordings && chmod 700 /data/recordings
 USER app
 
 EXPOSE 8000

@@ -29,8 +29,10 @@ services:
       RUN_MIGRATIONS: "true"
       POSTGRES_HOST: db
       PACKS_DIR: /app/packs
+      RECORDINGS_DIR: /data/recordings
     volumes:
       - ./packs:/app/packs:ro   # media archives (B2) — `publish_media` only reads them
+      - recordings:/data/recordings   # B9: children's voice — private, never shared with caddy
     depends_on:
       db:
         condition: service_healthy
@@ -60,5 +62,6 @@ services:
 
 volumes:
   pgdata:
+  recordings:
   caddy_data:
   caddy_config:

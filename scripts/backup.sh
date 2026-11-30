@@ -7,9 +7,12 @@
 #                          key is lost with the disk)
 #   RETENTION_DAYS        default 30; older archives are deleted
 #
-# Restore:
+# Restore (database):
 #   gpg --batch --passphrase-file KEY -d logomind-YYYY-MM-DD.sql.gz.gpg | gunzip \
 #     | docker compose exec -T db psql -U logomind logomind
+# Restore (recordings):
+#   gpg --batch --passphrase-file KEY -d logomind-recordings-YYYY-MM-DD.tar.gz.gpg \
+#     | docker compose exec -T web tar -C /data -xz
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/logomind}"
@@ -27,6 +30,15 @@ docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
     | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-file "$PASSPHRASE_FILE" -o "$tmp"
 mv "$tmp" "$out"
 
+# B9: voice recordings live in a docker volume, not in Postgres. Same
+# encryption, same retention — a child's voice must never sit in a backup
+# unencrypted.
+rec="$BACKUP_DIR/logomind-recordings-$(date +%F).tar.gz.gpg"
+docker compose exec -T web tar -C /data -cz recordings \
+    | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-file "$PASSPHRASE_FILE" -o "$rec.partial"
+mv "$rec.partial" "$rec"
+
 # Retention: 30 days, then gone.
-find "$BACKUP_DIR" -name 'logomind-*.sql.gz.gpg' -type f -mtime +"$RETENTION_DAYS" -delete
-echo "backup ok: $out"
+find "$BACKUP_DIR" \( -name 'logomind-*.sql.gz.gpg' -o -name 'logomind-recordings-*.tar.gz.gpg' \) \
+    -type f -mtime +"$RETENTION_DAYS" -delete
+echo "backup ok: $out $rec"

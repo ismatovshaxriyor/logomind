@@ -20,6 +20,12 @@ def _clear_cache():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def _recordings_dir(tmp_path, settings):
+    """Recordings are real files; keep every test's in its own temp dir."""
+    settings.RECORDINGS_DIR = tmp_path / "recordings"
+
+
 @pytest.fixture
 def api_client():
     return APIClient()

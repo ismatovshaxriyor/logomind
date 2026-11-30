@@ -180,6 +180,7 @@ REST_FRAMEWORK = {
         "otp_request": "5/min",
         "otp_verify": "15/min",
         "invite_redeem": "10/min",
+        "recording_upload": "300/hour",
     },
 }
 
@@ -222,6 +223,10 @@ SPECTACULAR_SETTINGS = {
             "description": "Logoped/ota-ona uchun bolaning natijalarini o'qish (sessiyalar, mukofotlar, baholash, summary).",
         },
         {
+            "name": "Recordings",
+            "description": "Bolaning ovoz yozuvlari (yuklash — can_write, o'qish — imzolangan havola).",
+        },
+        {
             "name": "Clinical",
             "description": "Topshiriqlar (assignments) va seans eslatmalari (session notes).",
         },
@@ -258,6 +263,24 @@ REVIEW_OTP = env("REVIEW_OTP", default="")
 # accepts them; `manage.py publish_media` only records url/size/hash.
 PACKS_DIR = Path(env("PACKS_DIR", default=str(BASE_DIR / "packs")))
 PACKS_BASE_URL = env("PACKS_BASE_URL", default="").rstrip("/")
+
+# ── Voice recordings (B9) ──────────────────────────────────────────
+# A child's voice is the most sensitive thing this service holds. Files live
+# on the server's own disk in RECORDINGS_DIR — never under a public URL and
+# never in MEDIA_ROOT (which does not exist). They are served only through a
+# short-lived signed link, deleted with the child/account (B10), and purged
+# after RECORDINGS_RETENTION_DAYS by `manage.py purge_expired`.
+# Off switch for hosts without a persistent disk (Heroku dynos): an upload
+# there would be acknowledged and then lost on the next restart, and the app
+# deletes what it believes was delivered. Disabled -> uploads answer 503 and
+# the recording stays on the device.
+RECORDINGS_ENABLED = env.bool("RECORDINGS_ENABLED", default=True)
+RECORDINGS_DIR = Path(env("RECORDINGS_DIR", default=str(BASE_DIR / "recordings_data")))
+RECORDINGS_MAX_BYTES = env.int("RECORDINGS_MAX_BYTES", default=1024 * 1024)
+RECORDINGS_MAX_DURATION_MS = env.int("RECORDINGS_MAX_DURATION_MS", default=120_000)
+RECORDINGS_MAX_PER_CHILD = env.int("RECORDINGS_MAX_PER_CHILD", default=1000)
+RECORDINGS_RETENTION_DAYS = env.int("RECORDINGS_RETENTION_DAYS", default=180)
+RECORDING_URL_TTL_SECONDS = env.int("RECORDING_URL_TTL_SECONDS", default=600)
 
 # ── Invites (child_access) ─────────────────────────────────────────
 INVITE_TTL_MINUTES = env.int("INVITE_TTL_MINUTES", default=60)

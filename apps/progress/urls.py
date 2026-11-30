@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import read_views, views
+from . import read_views, recording_views, views
 
 urlpatterns = [
     path("sync/sessions/", views.SessionsPushView.as_view(), name="sync-sessions"),
@@ -25,5 +25,15 @@ urlpatterns = [
         "children/<uuid:child_id>/summary/",
         read_views.ChildSummaryView.as_view(),
         name="child-summary",
+    ),
+    path(
+        "children/<uuid:child_id>/recordings/",
+        recording_views.RecordingListCreateView.as_view(),
+        name="child-recordings",
+    ),
+    path(
+        "recordings/<uuid:pk>/file/",
+        recording_views.RecordingFileView.as_view(),
+        name="recording-file",
     ),
 ]

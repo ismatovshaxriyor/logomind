@@ -91,3 +91,33 @@ class Assessment(UUIDModel):
 
     def __str__(self):
         return f"{self.child_id}:{self.intake_band}"
+
+
+class Recording(UUIDModel):
+    """B9 — one recording of a child saying a word.
+
+    The audio is a file on the server's private disk (see
+    :mod:`apps.progress.recordings`); this row is its metadata. ``id`` is
+    client-generated so a retried upload updates instead of duplicating.
+    Deleting the row (directly, or through the child/account cascade) removes
+    the file.
+    """
+
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="recordings")
+    # A recording about a session survives the session being deleted.
+    session = models.ForeignKey(
+        Session, on_delete=models.SET_NULL, null=True, blank=True, related_name="recordings"
+    )
+    exercise_slug = models.CharField(max_length=150)
+    prompt_id = models.CharField(max_length=150)
+    recorded_at = models.DateTimeField()
+    duration_ms = models.PositiveIntegerField()
+    size_bytes = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ("-recorded_at",)
+        indexes = [models.Index(fields=["child", "-recorded_at"])]
+
+    def __str__(self):
+        return f"{self.child_id}:{self.id}"

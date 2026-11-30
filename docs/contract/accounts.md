@@ -121,7 +121,8 @@ user stop working (`401`).
 
 - **Parent:** the user, all children they own and, by cascade, those
   children's diagnoses, sessions, answers, rewards, assessments,
-  assignments, notes, access grants and invites; pending OTP code.
+  assignments, notes, voice recordings (rows **and** audio files), access
+  grants and invites; pending OTP code.
 - **Logoped / center:** their own notes, assignments, grants and invites.
   Children they merely had access to belong to the parent and are **not**
   deleted; an assessment they authored stays on the child with

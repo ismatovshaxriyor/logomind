@@ -28,8 +28,13 @@ def mask_phone(phone: str) -> str:
     return f"{digits[:6]}***{digits[-4:]}"
 
 
+# Signed download links carry their credential in the query string (B9).
+_TOKEN_RE = re.compile(r"([?&]token=)[^&\s\"']+")
+
+
 def redact(text: str) -> str:
-    return _PHONE_RE.sub(lambda m: mask_phone(m.group(0)), text)
+    text = _PHONE_RE.sub(lambda m: mask_phone(m.group(0)), text)
+    return _TOKEN_RE.sub(r"\1***", text)
 
 
 class RedactingFormatter(logging.Formatter):

@@ -10,7 +10,17 @@
 		header Cache-Control "public, max-age=3600"
 	}
 
+	# B9: a recording is a few tens of KB. Cap the upload here so an oversized
+	# body is cut off before it ever reaches Django.
+	@recording_upload {
+		method POST
+		path_regexp ^/api/v1/children/[^/]+/recordings/?$
+	}
+
 	handle {
+		request_body @recording_upload {
+			max_size 2MB
+		}
 		reverse_proxy web:8000
 	}
 

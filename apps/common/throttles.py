@@ -35,3 +35,9 @@ class InviteRedeemRateThrottle(UserRateThrottle):
     """Limit invite-redeem attempts per user — slows invite-code guessing."""
 
     scope = "invite_redeem"
+
+
+class RecordingUploadThrottle(UserRateThrottle):
+    """Caps uploads per user — recordings are the only thing here that costs disk."""
+
+    scope = "recording_upload"
