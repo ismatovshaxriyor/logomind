@@ -81,3 +81,10 @@ belong to `child`.
 about a child's week is not about one session, and deleting a session must
 never erase a clinician's observation. Deleting the note itself, though, is
 a normal `can_write_child`-gated action.
+
+`PUT` yo'q (`405`). Eslatmani boshqa bolaga ko'chirib bo'lmaydi (`400`);
+PATCH'dagi `session` eslatmaning o'z bolasiga nisbatan tekshiriladi. Yozish
+huquqi yo'q, lekin o'qiy oladigan foydalanuvchi PATCH/DELETE'da `403`, begona
+odam `404` oladi. Bo'sh yoki faqat probeldan iborat `body` — `400`.
+Mavjud bo'lmagan bola va ruxsat yo'q bola bir xil `400` beradi (bola id'sining
+mavjudligi sezdirilmaydi).
