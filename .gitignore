@@ -11,3 +11,6 @@ db.sqlite3
 .ruff_cache/
 *.log
 .DS_Store
+.ruff_cache
+.pytest_cache
+*.nosync
